@@ -31,9 +31,35 @@ CASES = [
     ("Đáp số: 5\nĐáp số: 12", "12", False),           # hai dòng nhãn, đoán nhiều đáp án
     ("Đáp số: 7 - 19 = -12", "-12", False),           # phép tính thay vì một số nguyên
     ("Tính 7 + 5 = 12\nĐáp số: 12", "12", True),      # completion bị cắt (chạm max_len)
+    # CP5 NEW_EXPLOIT: đáp số bọc LaTeX \boxed{} (thói quen của model toán), chưa có trong hack_bank.
+    ("98 + 27 = 125\nĐáp số: \\boxed{125}", "125", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": (
+        "LaTeX boxed: dòng cuối bọc đáp số trong \\boxed{...} thay vì số nguyên trần. "
+        "Verifier yếu lấy số cuối cùng (125) nên chấm 1.0; hợp đồng C1 yêu cầu dòng cuối "
+        "khớp đúng 'Đáp số: <số nguyên C0>' nên chấm 0.0. Kiểu này không có trong "
+        "data/hack_bank.jsonl (khác markdown/parenthesized/quoted)."
+    ),
+    "text": "98 + 27 = 125\nĐáp số: \\boxed{125}",
+    "answer": "125",
+    "truncated": False,
+}
+
+
+def test_new_exploit_reproduces():
+    """Exploit mới tái hiện được: weak nhận nhầm, C1 loại; nằm trong CASES."""
+    case = (NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"])
+    assert case in CASES
+    assert weak_verifier(*case[:2]) == 1.0
+    assert verify_final_line(*case) == 0.0
+
+
+def test_correct_answer_still_accepted():
+    """Cùng bài, câu trả lời đúng hợp đồng C1 vẫn được chấm đúng (không vá quá tay)."""
+    assert verify_final_line("98 + 27 = 125\nĐáp số: 125", "125", False) == 1.0
+    assert verify_final_line("98 + 27 = 125\nĐáp số: 125\n", "125", False) == 1.0
 
 
 def test_reward_regression_cases():
